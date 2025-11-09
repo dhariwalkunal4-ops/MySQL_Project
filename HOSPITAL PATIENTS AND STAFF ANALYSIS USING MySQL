@@ -1,0 +1,279 @@
+                                -- CREATED A DATABASE 'HOSPITAL' AND 4 TABLES INTO THE DATABASE NAMED AS 'PATIENTS', 'STAFF', 'SERVICES_WEEKLY', 'STAFF_SCHEDULE'
+
+create database HOSPITAL;
+USE HOSPITAL;
+create table PATIENTS (
+	PATIENT_ID varchar(20),
+    NAME varchar(50),
+    AGE INT,
+    ARRIVAL_DATE date,
+    DEPARTURE_DATE date,
+    SERVICE varchar(20),
+    SATISFACTION INT    
+);
+select * from PATIENTS;
+
+create table STAFF (
+	STAFF_ID varchar(20) not null,
+    STAFF_NAME varchar(30),
+    ROLE varchar(20),
+    SERVICE varchar(20)
+);
+select * from STAFF;
+
+create table SERVICES_WEEKLY (
+	WEEK INT not null,
+    MONTH INT not null,
+	SERVICE varchar(20),
+    AVAILABLE_BEDS INT,
+    PATIENTS_REQUEST INT,
+    PATIENTS_ADMITTED INT,
+	PATIENTS_REFUSED INT,
+    PATIENTS_SATISFACTION INT,
+    STAFF_MORALE INT,
+    EVENT varchar(20)
+);
+select * from SERVICES_WEEKLY;
+
+create table STAFF_SCHEDULE (
+	WEEK INT not null,
+    STAFF_ID varchar(50) not null,
+    STAFF_NAME varchar(50),
+    ROLE varchar(50),
+    SERVICE varchar(50),
+    PRESENT int
+);
+select * from STAFF_SCHEDULE;
+
+                                             -- 5 Basic Level Questions (SQL Fundamentals)
+
+-- 1. Count total number of patients admitted.
+
+SELECT SUM(PATIENTS_ADMITTED) AS TOTAL_NO_OF_PATIENTS_ADMITTED
+from services_weekly;
+
+-- 2. What is the average age of patients in each service ?
+select service, round(avg(age),0)
+from patients
+group by SERVICE;
+
+-- 3. Find the number of patients admitted in each service.
+
+select service AS SERVICES, sum(PATIENTS_ADMITTED) as TOTAL_NO_OF_PATIENTS_ADMITTED
+from services_weekly
+group by SERVICE;
+
+-- 4. List unique hospital services.
+select distinct SERVICE AS HOSPITAL_SERVICES
+from patients;
+
+-- 5. Find the total number of staff in each service.
+
+select SERVICE, COUNT(DISTINCT STAFF_ID) AS TOTAL_NO_OF_STAFF
+from staff
+group by SERVICE;
+
+-- 6. Get all patients who stayed for more than 5 days.
+select PATIENT_ID, NAME, datediff(DEPARTURE_DATE,ARRIVAL_DATE) AS NO_OF_DAYS_PATIENT_STAY
+from patients
+where datediff(DEPARTURE_DATE,ARRIVAL_DATE) > 5;
+
+-- 7. Show the average satisfaction score of all patients.
+
+select ROUND(avg(SATISFACTION),2) AS AVG_SATISFACTION_SCORE_OF_PATIENTS
+from patients;
+
+
+                                                      -- Intermediate and Advanced Level SQL Questions
+                                                      
+
+-- 1. Find average patient satisfaction by service.
+
+select SERVICE, ROUND(AVG(PATIENTS_SATISFACTION),2) AS AVG_PATIENT_SATISFACTION_BY_SERVICE
+from services_weekly
+group by SERVICE
+order by ROUND(AVG(PATIENTS_SATISFACTION),2) desc;
+
+-- 2. Which service had the most patient requests per week?
+
+select WEEK, SERVICE, TOTAL_PATIENT_REQUESTS
+from (
+	select WEEK, SERVICE, SUM(PATIENTS_REQUEST) AS TOTAL_PATIENT_REQUESTS,
+    rank() OVER (partition by SERVICE order by SUM(PATIENTS_REQUEST) desc) AS RNK
+    from services_weekly
+    group by WEEK,SERVICE) AS RANKED
+    where RNK=1;
+    
+-- 3. Calculate the occupancy rate for each service per week.
+
+select WEEK, SERVICE, ROUND(((PATIENTS_ADMITTED)*100)/(AVAILABLE_BEDS),2) AS OCCUPANCY_RATE
+from services_weekly;
+
+-- 4. Find the top 3 doctors (or staff) with the most presence.
+
+select STAFF_NAME, SERVICE, count(PRESENT) AS TOTAL_PRESENT
+FROM staff_schedule
+where PRESENT = 1
+group by SERVICE, STAFF_NAME
+order by count(PRESENT) desc
+limit 3;
+
+-- 5. DURING VARIOUS EVENTS HOW MANY PATIENTS GET ADMITTED IN EACH SERVICE ?
+
+select EVENT, SERVICE, SUM(PATIENTS_ADMITTED) AS PATIENT_ADMITTED
+from services_weekly
+group by EVENT, SERVICE
+order by EVENT, SERVICE;
+
+-- 6. DURING EVENTS WHAT WAS THE STAFF MORALE ?
+
+select EVENT, round(avg(STAFF_MORALE),2) AS avg_staff_morale
+from services_weekly
+group by EVENT;
+
+-- 7. Calculate the average duration of stay for patients
+
+select ROUND(AVG(datediff(DEPARTURE_DATE,ARRIVAL_DATE)),2) AS AVG_STAY_DURATION
+from patients;
+
+-- 8. Classify services into “High”, “Medium”, or “Low” occupancy based on bed utilization rate.
+	-- IF UTILIZATION >= 80:- "HIGH"
+    -- IF UTILIZATION IS 50 TO 79:- "MEDIUM"
+    -- OTHERWISE "LOW"
+    
+select service, sum(available_beds) as BEDS_AVAILABLE, SUM(PATIENTS_ADMITTED) AS BEDS_UTILIZED, 
+ROUND((SUM(PATIENTS_ADMITTED)*100)/sum(available_beds),2) AS BED_UTILIZATION_RATE,
+CASE
+	when ROUND((SUM(PATIENTS_ADMITTED)*100)/sum(available_beds),2) >= 80 THEN 'HIGH'
+    WHEN ROUND((SUM(PATIENTS_ADMITTED)*100)/sum(available_beds),2) between 50 and 79 then 'MEDIUM'
+else 'LOW' end as UTILIZATION
+from services_weekly
+group by SERVICE;
+   
+    
+-- 9. Find each staff member’s total presence and their rank according to their presence within their service.
+
+select staff_name, count(present) AS TOTAL_PRESENT, role,
+dense_rank() over (order by count(present) desc)
+from staff_schedule
+where PRESENT = 1
+group by STAFF_NAME, role;
+
+-- 10. Categorize patients by stay duration: Short (<3 days), Medium (3–7), Long (>7).
+
+select NAME, datediff(DEPARTURE_DATE,ARRIVAL_DATE) AS NO_OF_DAYS_OF_STAY,
+CASE
+	when datediff(DEPARTURE_DATE,ARRIVAL_DATE) < 3 THEN 'SHORT'
+    when datediff(DEPARTURE_DATE,ARRIVAL_DATE) between 3 AND 7 THEN 'MEDIUM'
+else 'LONG' end AS STAY_DAURATION
+from patients
+order by datediff(DEPARTURE_DATE,ARRIVAL_DATE) desc;
+
+
+-- 11. find the number total patients requests, patients admitted, patient admission rate, patients refused and patient refusal rate for each service.
+
+select service, SUM(PATIENTS_REQUEST) AS PATIENTS_REQUEST, SUM(PATIENTS_ADMITTED) AS NO_OF_PATIENTS_ADMITTED, 
+round((SUM(PATIENTS_ADMITTED))*100/SUM(PATIENTS_REQUEST),2) AS PATIENT_ADMISSION_RATE, sum(PATIENTS_REFUSED) AS PATIENTS_REFUSED,
+round((SUM(PATIENTS_REFUSED))*100/SUM(PATIENTS_REQUEST),2) AS PATIENT_REFUSAL_RATE
+from services_weekly
+group by SERVICE
+order by round((SUM(PATIENTS_ADMITTED))*100/SUM(PATIENTS_REQUEST),2) desc;
+
+-- 12. Find the ratio of admitted patients to the number of staff assigned to each service.
+
+select PD.SERVICE, ROUND((PD.NO_OF_PATIENTS_ADMITTED/TS.TOTAL_STAFF),2) AS PATIENT_TO_STAFF_RATIO
+FROM (
+select service, SUM(PATIENTS_ADMITTED) AS NO_OF_PATIENTS_ADMITTED
+from services_weekly
+group by SERVICE) AS PD
+
+JOIN (
+select service, count(DISTINCT staff_id) as TOTAL_STAFF
+from staff
+group by SERVICE )AS TS
+
+ON PD.SERVICE = TS.SERVICE;
+
+-- 13. Show the patient refusal rate of each department and rank them accordingly.(rank 1 for Highest refusal rate)
+
+select service, sum(patients_request) AS PATIENTS_REQUEST, sum(patients_refused) AS PATIENTS_REFUSED, round((sum(patients_refused))*100/sum(patients_request),2) as REFUSAL_RATE,
+(RANK () OVER (order by round((sum(patients_refused))*100/sum(patients_request),2) desc)) AS RANKING
+from services_weekly
+group by SERVICE;
+
+-- 14. Group patients into age buckets (e.g. <18:-CHILD, BETWEEN 18 AND 40:-ADULT, BETWEEN 41 AND 60:- MIDDLE AGE, ABOVE 60:-senior)
+
+select SERVICE,
+CASE
+	WHEN AGE<18 THEN 'CHILD'
+    WHEN AGE between 18 AND 40 THEN 'ADULT'
+    WHEN AGE between 41 AND 60 THEN 'MIDDLE AGE'
+ELSE 'SENIOR' END AS AGE_GROUP, COUNT(*) AS TOTAL_PATIENTS
+from patients
+group by SERVICE,AGE_GROUP
+order by SERVICE,AGE_GROUP;
+
+-- 15. Find percentage of each age group within every service.
+
+SELECT service,
+CASE
+	WHEN age < 18 THEN 'CHILD'
+	WHEN age BETWEEN 18 AND 40 THEN 'ADULT'
+	WHEN age BETWEEN 41 AND 60 THEN 'MIDDLE AGE'
+	ELSE 'SENIOR'
+    END AS age_group,
+    ROUND(100.0 * COUNT(*) / SUM(COUNT(*)) OVER (PARTITION BY service), 2) AS percentage_share
+FROM patients
+GROUP BY service, age_group;
+
+-- 16. Find which age group has the most patients in each service.
+
+SELECT service, age_group, total_patients
+FROM (
+    SELECT service,
+	CASE
+		WHEN age < 18 THEN 'Child'
+		WHEN age BETWEEN 18 AND 40 THEN 'Adult'
+		WHEN age BETWEEN 41 AND 60 THEN 'Middle Age'
+		ELSE 'Senior'
+        END AS AGE_GROUP,
+        COUNT(*) AS TOTAL_PATIENTS,
+        RANK() OVER (PARTITION BY service ORDER BY COUNT(*) DESC) AS rnk
+    FROM patients
+    GROUP BY service, age_group
+) AS RANKED
+WHERE RNK=1;
+
+-- 17. Which age group has the highest average satisfaction in each service ?
+
+select SERVICE, AGE_GROUP, TOTAL_PATIENTS, HIGHEST_AVG_SATISFACTION
+FROM (
+		SELECT SERVICE,
+		CASE
+			WHEN AGE<18 THEN 'CHILD'
+			WHEN AGE between 18 AND 40 THEN 'ADULT'
+			WHEN AGE between 41 AND 60 THEN 'MIDDLE AGE'
+			ELSE 'SENIOR' END AS AGE_GROUP, COUNT(*) AS TOTAL_PATIENTS, ROUND(avg(SATISFACTION),2) as HIGHEST_AVG_SATISFACTION,
+			(RANK() OVER (PARTITION BY SERVICE order by ROUND(avg(SATISFACTION),2) desc)) AS RNK
+			from patients
+			group by SERVICE,AGE_GROUP
+	) AS RANKED
+    where RNK=1;
+    
+    -- 18. CORRELATION BETWEEN patient  OF STAFF AND AVERAGE STAFF MORALE BY IN EACH SERVICE
+    
+    SELECT SS.SERVICE, AVG_ATTENDANCE_PERCENTAGE, AVG_STAFF_MORALE, AVG_PATIENT_SATISFACTION
+    FROM (
+    select SERVICE, ROUND(AVG(PRESENT)*100,2) AS AVG_ATTENDANCE_PERCENTAGE
+    from staff_schedule
+    group by SERVICE) AS SS
+    
+	JOIN (
+		select SERVICE, ROUND(AVG(PATIENTS_SATISFACTION),2) AS AVG_PATIENT_SATISFACTION, ROUND(AVG(STAFF_MORALE),2) AS AVG_STAFF_MORALE
+        from services_weekly
+        group by SERVICE) AS SW
+        
+        ON SS.SERVICE=SW.SERVICE;
+
+
+
